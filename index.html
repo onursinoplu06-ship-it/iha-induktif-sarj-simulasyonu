@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>İNSANSIZ HAVA ARAÇLARININ ELEKTRİK İLETİM HATLARINDAN ŞARJ EDİLMESİ: TASARIM, ANALİZ VE OPTİMİZASYON	</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700&family=Roboto+Mono:wght@400;500&display=swap');
+
+        :root {
+            --bg-panel: rgba(10, 15, 30, 0.85);
+            --bg-input: #151f32;
+            --accent-cyan: #00f0ff;
+            --accent-orange: #ff9f1c;
+            --accent-red: #ff4d6d;
+            --accent-green: #00f5d4;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --border: rgba(0, 240, 255, 0.3);
+            --glow: 0 0 15px rgba(0, 240, 255, 0.4);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Orbitron', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            background-color: #87CEEB; 
+        }
+
+        #canvas3d-container {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 0;
+        }
+
+        .hud-layer {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: 10;
+            display: flex;
+            flex-direction: column;
+            padding: 25px;
+            pointer-events: none;
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: auto;
+            margin-bottom: 20px;
+        }
+
+        .title-container {
+            background: var(--bg-panel);
+            padding: 12px 25px;
+            border: 1px solid var(--border);
+            border-left: 5px solid var(--accent-cyan);
+            border-radius: 6px;
+            backdrop-filter: blur(8px);
+            box-shadow: var(--glow);
+            color: var(--text-primary);
+        }
+
+        .title-container h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: 2px; }
+        .title-container span { color: var(--accent-cyan); font-family: 'Roboto Mono', monospace; font-size: 0.85rem; display: block; margin-top: 5px; }
+
+        .workspace-panels {
+            display: flex;
+            justify-content: space-between;
+            flex: 1;
+            pointer-events: none;
+            min-height: 0;
+        }
+
+        .panel {
+            background: var(--bg-panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+            width: 340px;
+            backdrop-filter: blur(8px);
+            pointer-events: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            overflow-y: auto;
+            color: var(--text-primary);
+        }
+
+        .panel::-webkit-scrollbar { width: 4px; }
+        .panel::-webkit-scrollbar-thumb { background: var(--accent-cyan); border-radius: 2px; }
+
+        .section-hdr {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--accent-cyan);
+            font-weight: 700;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 6px;
+        }
+
+        .control-unit { display: flex; flex-direction: column; gap: 8px; }
+        label { font-size: 0.85rem; color: var(--text-secondary); display: flex; justify-content: space-between; }
+        label span.value-tag { color: var(--accent-cyan); font-weight: 700; font-family: 'Roboto Mono', monospace; }
+        
+        input[type="range"] {
+            -webkit-appearance: none; width: 100%; height: 5px; background: var(--bg-input); border-radius: 3px; outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-cyan); cursor: pointer;
+            box-shadow: 0 0 8px var(--accent-cyan);
+        }
+        select {
+            background-color: var(--bg-input); color: var(--text-primary); border: 1px solid var(--border); padding: 8px; border-radius: 6px; font-family: 'Roboto Mono', monospace; font-size: 0.8rem; outline: none; width: 100%;
+        }
+
+        .telemetry-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .telemetry-card {
+            background: rgba(10, 20, 40, 0.7);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .telemetry-card.cyan { border-top: 3px solid var(--accent-cyan); }
+        .telemetry-card.orange { border-top: 3px solid var(--accent-orange); }
+        .telemetry-card.green { border-top: 3px solid var(--accent-green); }
+        .telemetry-card.red { border-top: 3px solid var(--accent-red); }
+
+        .t-title { font-size: 0.65rem; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
+        .t-val { font-size: 1.3rem; font-weight: 700; font-family: 'Roboto Mono', monospace; margin: 6px 0; }
+        .t-sub { font-size: 0.65rem; color: var(--text-secondary); font-family: 'Roboto Mono', monospace; }
+
+        #graph-wrapper {
+            height: 220px;
+            width: 100%;
+            background: rgba(0,0,0,0.5);
+            border-radius: 8px;
+            padding: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .badge {
+            display: block; padding: 6px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; text-align: center; font-family: 'Roboto Mono', monospace; letter-spacing: 1px;
+        }
+        .badge-clamped { background: rgba(0, 245, 212, 0.2); color: var(--accent-green); border: 1px solid var(--accent-green); }
+        .badge-open { background: rgba(255, 159, 28, 0.2); color: var(--accent-orange); border: 1px solid var(--accent-orange); }
+
+        .btn-action { background-color: var(--bg-panel); border: 1px solid var(--accent-cyan); color: var(--accent-cyan); padding: 10px 20px; border-radius: 6px; font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: all 0.3s; text-transform: uppercase; letter-spacing: 1px; backdrop-filter: blur(8px); pointer-events: auto;}
+        .btn-action:hover { background-color: var(--accent-cyan); color: #020617; box-shadow: var(--glow); }
+        
+        .hud-scope {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 60px; height: 60px; pointer-events: none; opacity: 0.5;
+        }
+        .hud-scope::before, .hud-scope::after { content: ''; position: absolute; background: var(--accent-cyan); }
+        .hud-scope::before { top: 29px; left: 0; width: 60px; height: 2px; }
+        .hud-scope::after { top: 0; left: 29px; width: 2px; height: 60px; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas3d-container"></div>
+    <div class="hud-scope"></div>
+
+    <div class="hud-layer">
+        <header>
+            <div class="title-container">
+                <h1>İNSANSIZ HAVA ARAÇLARININ ELEKTRİK İLETİM HATLARINDAN ŞARJ EDİLMESİ: TASARIM, ANALİZ VE OPTİMİZASYON	</h1>
+                <span>ONUR SİNOPLU</span>
+            </div>
+            <button class="btn-action" onclick="exportLabHTML()">Simülasyonu Aktar</button>
+        </header>
+
+        <div class="workspace-panels">
+            <div class="panel">
+                <div class="section-hdr">Şebeke Verileri</div>
+                <div class="control-unit">
+                    <label>Primer Faz Akımı (I<sub>p</sub>) <span class="value-tag" id="lbl-ip">600 A</span></label>
+                    <input type="range" id="param-ip" min="100" max="2000" value="600" step="10">
+                </div>
+                <div class="control-unit">
+                    <label>Şebeke Frekansı (f) </label>
+                    <select id="param-freq">
+                        <option value="50">50 Hz (Ulusal)</option>
+                        <option value="60">60 Hz (ABD)</option>
+                    </select>
+                </div>
+
+                <div class="section-hdr">Mekanik Kapan (Gripper)</div>
+                <div class="control-unit">
+                    <label>Çekirdek Hava Boşluğu (g) <span class="value-tag" id="lbl-g">0.0 mm</span></label>
+                    <input type="range" id="param-g" min="0.0" max="20.0" value="0.0" step="0.2">
+                </div>
+                <div id="gripper-badge" class="badge badge-clamped">TAM BAĞLANTI (g=0)</div>
+
+                <div class="section-hdr">Manyetik Donanım</div>
+                <div class="control-unit">
+                    <label>Sekonder Sarım (N<sub>s</sub>) <span class="value-tag" id="lbl-ns">250 Tur</span></label>
+                    <input type="range" id="param-ns" min="50" max="600" value="250" step="10">
+                </div>
+                <div class="control-unit">
+                    <label>Nüve Kesiti (A<sub>c</sub>) <span class="value-tag" id="lbl-ac">3000 mm²</span></label>
+                    <input type="range" id="param-ac" min="1000" max="6000" value="3000" step="100">
+                </div>
+                <div class="control-unit">
+                    <label>Nüve Alaşım Malzemesi</label>
+                    <select id="param-mat">
+                        <option value="10000|1.6">Silisli Sac (μr=10k, Bsat=1.6T)</option>
+                        <option value="25000|1.2" selected>Nanokristal Alaşım (μr=25k, Bsat=1.2T)</option>
+                        <option value="3000|0.4">Mn-Zn Ferrit (μr=3k, Bsat=0.4T)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="panel" style="width: 380px;">
+                <div class="section-hdr">Gerçek Zamanlı Telemetri</div>
+                
+                <div class="telemetry-grid">
+                    <div class="telemetry-card cyan">
+                        <div class="t-title">Alan Şiddeti (B_stray)</div>
+                        <div class="t-val" id="m-b">0.00 <span style="font-size:0.75rem">mT</span></div>
+                        <div class="t-sub">Mesafe: 12 cm</div>
+                    </div>
+                    <div class="telemetry-card orange">
+                        <div class="t-val" id="m-voc">0.00 <span style="font-size:0.75rem">V</span></div>
+                        <div class="t-title">Yük Gerilimi (V_s)</div>
+                        <div class="t-sub">BMS Giriş</div>
+                    </div>
+                    <div class="telemetry-card green" id="card-p">
+                        <div class="t-title">Hasat Gücü (P)</div>
+                        <div class="t-val" id="m-p">0.00 <span style="font-size:0.75rem">W</span></div>
+                        <div class="t-sub">R_yük: 12Ω (Batarya Eşd.)</div>
+                    </div>
+                    <div class="telemetry-card" id="card-sat">
+                        <div class="t-title">Nüve Durumu</div>
+                        <div class="t-val" id="m-sat-val" style="font-size: 1.1rem; padding-top:4px;">STABİL</div>
+                        <div class="t-sub" id="m-sat-sub">B_core: 0.00 T</div>
+                    </div>
+                </div>
+
+                <div class="section-hdr" style="margin-top: 5px;">Güç - Hava Boşluğu Karakteristiği</div>
+                <div id="graph-wrapper">
+                    <canvas id="powerChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const mu_0 = 4 * Math.PI * 1e-7;
+        const l_c = 0.26; 
+        const R_load = 12; // Tezin tasarım hedeflerine (60-70W, 24-28V) uyumlu batarya eşdeğer direnci
+        let stray_r = 0.12; 
+
+        const pIp = document.getElementById('param-ip');
+        const pFreq = document.getElementById('param-freq');
+        const pG = document.getElementById('param-g');
+        const pNs = document.getElementById('param-ns');
+        const pAc = document.getElementById('param-ac');
+        const pMat = document.getElementById('param-mat');
+
+        const ctxChart = document.getElementById('powerChart').getContext('2d');
+        const powerChart = new Chart(ctxChart, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Aktarılan Güç (W)',
+                    data: [],
+                    borderColor: '#00f5d4',
+                    backgroundColor: 'rgba(0, 245, 212, 0.15)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.2,
+                    pointRadius: 0
+                },
+                {
+                    label: 'Mevcut Nokta',
+                    data: [],
+                    borderColor: '#ff4d6d',
+                    backgroundColor: '#ff4d6d',
+                    borderWidth: 0,
+                    pointRadius: 7,
+                    showLine: false
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { title: { display: true, text: 'Hava Boşluğu g (mm)', color: '#94a3b8' }, grid: { color: 'rgba(255, 255, 255, 0.1)' } },
+                    y: { title: { display: true, text: 'Güç (W)', color: '#94a3b8' }, grid: { color: 'rgba(255, 255, 255, 0.1)' }, min: 0 }
+                }
+            }
+        });
+
+        const container3D = document.getElementById('canvas3d-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x87CEEB); 
+        scene.fog = new THREE.FogExp2(0x87CEEB, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(12, 12, 16);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        container3D.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.target.set(0, 9, 0);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.65)); 
+        
+        const sunLight = new THREE.DirectionalLight(0xfffaeb, 1.3); 
+        sunLight.position.set(-20, 50, 20);
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.width = 2048;
+        sunLight.shadow.mapSize.height = 2048;
+        sunLight.shadow.bias = -0.001;
+        scene.add(sunLight);
+
+        const fillLight = new THREE.DirectionalLight(0xaaccff, 0.5);
+        fillLight.position.set(20, 10, -20);
+        scene.add(fillLight);
+
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x3d5c2e }); 
+        const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -5;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        const structureMat = new THREE.MeshStandardMaterial({ color: 0x8aa1b1, metalness: 0.8, roughness: 0.4 });
+        const lineMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.5 });
+        const insMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.1, metalness: 0.1, clearcoat: 1.0 });
+        const coreLaminationMat = new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.7, roughness: 0.5 });
+        const copperWindingMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.5, roughness: 0.4 });
+        const carbonFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.3 });
+        const rotorMat = new THREE.MeshStandardMaterial({ color: 0x000000, transparent: true, opacity: 0.3 });
+
+        const latticeTower = new THREE.Group();
+        
+        function buildTrussElement(x1,y1,z1, x2,y2,z2) {
+            const start = new THREE.Vector3(x1,y1,z1);
+            const end = new THREE.Vector3(x2,y2,z2);
+            const distance = start.distanceTo(end);
+            const geo = new THREE.CylinderGeometry(0.05, 0.05, distance, 6);
+            const mesh = new THREE.Mesh(geo, structureMat);
+            mesh.position.copy(start).add(end).multiplyScalar(0.5);
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), end.clone().sub(start).normalize());
+            mesh.castShadow = true; mesh.receiveShadow = true;
+            latticeTower.add(mesh);
+        }
+
+        const hSteps = [0, 4, 8, 12, 16];
+        const widths = [2.5, 1.8, 1.3, 0.9, 0.6];
+        for(let i=0; i<hSteps.length - 1; i++) {
+            let y1 = hSteps[i], y2 = hSteps[i+1];
+            let w1 = widths[i], w2 = widths[i+1];
+            
+            buildTrussElement(-w1, y1, -w1, -w2, y2, -w2);
+            buildTrussElement(w1, y1, -w1, w2, y2, -w2);
+            buildTrussElement(w1, y1, w1, w2, y2, w2);
+            buildTrussElement(-w1, y1, w1, -w2, y2, w2);
+
+            buildTrussElement(-w1, y1, -w1, w1, y2, -w2);
+            buildTrussElement(w1, y1, -w1, -w2, y2, -w2);
+            buildTrussElement(-w1, y1, w1, w2, y2, w2);
+            buildTrussElement(w1, y1, w1, -w2, y2, w2);
+        }
+
+        const armY = 12;
+        buildTrussElement(0, armY, 0, -4, armY, 0); buildTrussElement(0, armY+1, 0, -4, armY, 0);
+        buildTrussElement(0, armY, 0, 4, armY, 0); buildTrussElement(0, armY+1, 0, 4, armY, 0);
+        buildTrussElement(0, armY+2, 0, 0, armY+4, 0);
+
+        latticeTower.position.set(-8, -5, 0);
+        scene.add(latticeTower);
+
+        function addInsulatorChain(x, y, z) {
+            const group = new THREE.Group();
+            for(let i=0; i<8; i++) {
+                const disk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.08, 16), insMat);
+                disk.position.y = -i * 0.15;
+                disk.castShadow = true;
+                group.add(disk);
+            }
+            group.position.set(x, y, z);
+            scene.add(group);
+        }
+        addInsulatorChain(-12, armY-5, 0); 
+        addInsulatorChain(-4, armY-5, 0);  
+        addInsulatorChain(-8, armY-3, 0); 
+
+        const wireZLength = 150;
+        const phase1_Y = armY - 6.2, phase1_X = -12;
+        const phase2_Y = armY - 6.2, phase2_X = -4; 
+        const phase3_Y = armY - 4.2, phase3_X = -8;
+
+        function drawPhaseWire(x, y) {
+            const geo = new THREE.CylinderGeometry(0.06, 0.06, wireZLength, 16);
+            const mesh = new THREE.Mesh(geo, lineMat);
+            mesh.rotation.x = Math.PI / 2;
+            mesh.position.set(x, y, 0);
+            mesh.castShadow = true;
+            scene.add(mesh);
+            return mesh;
+        }
+        drawPhaseWire(phase1_X, phase1_Y);
+        drawPhaseWire(0, phase2_Y); 
+        drawPhaseWire(phase3_X - (-4), phase3_Y);
+
+        latticeTower.position.x = -4; 
+
+        const fluxLines = [];
+        for(let i=0; i<4; i++) {
+            const fMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 40, 32, 1, true), new THREE.MeshBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.3, side: THREE.DoubleSide, wireframe: true }));
+            fMesh.rotation.x = Math.PI / 2;
+            fMesh.position.set(0, phase2_Y, 0);
+            scene.add(fMesh);
+            fluxLines.push(fMesh);
+        }
+
+        const uavSystem = new THREE.Group();
+        uavSystem.position.set(0, phase2_Y, 0); 
+
+        const gripperSystem = new THREE.Group();
+        
+        const lowerCore = new THREE.Group();
+        const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.15, 0.7), coreLaminationMat); b1.position.set(0, -0.4, 0); b1.castShadow=true; lowerCore.add(b1);
+        const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.7), coreLaminationMat); b2.position.set(-0.275, -0.2, 0); b2.castShadow=true; lowerCore.add(b2);
+        const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.7), coreLaminationMat); b3.position.set(0.275, -0.2, 0); b3.castShadow=true; lowerCore.add(b3);
+        
+        const windingMesh = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.22, 0.8), copperWindingMat);
+        windingMesh.position.set(0, -0.4, 0); windingMesh.castShadow = true;
+        lowerCore.add(windingMesh);
+        gripperSystem.add(lowerCore);
+
+        const upperCore = new THREE.Group();
+        const ub1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.15, 0.7), coreLaminationMat); ub1.position.set(0, 0.4, 0); ub1.castShadow=true; upperCore.add(ub1);
+        const ub2 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.7), coreLaminationMat); ub2.position.set(-0.275, 0.2, 0); ub2.castShadow=true; upperCore.add(ub2);
+        const ub3 = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.4, 0.7), coreLaminationMat); ub3.position.set(0.275, 0.2, 0); ub3.castShadow=true; upperCore.add(ub3);
+        
+        const pistonL = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2), structureMat); pistonL.position.set(-0.45, 0, 0); pistonL.castShadow=true; upperCore.add(pistonL);
+        const pistonR = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2), structureMat); pistonR.position.set(0.45, 0, 0); pistonR.castShadow=true; upperCore.add(pistonR);
+        gripperSystem.add(upperCore);
+
+        uavSystem.add(gripperSystem);
+
+        const uavFrame = new THREE.Group();
+        const coreBody = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.3, 1.6), carbonFrameMat);
+        coreBody.position.set(0, -1.0, 0); coreBody.castShadow = true;
+        uavFrame.add(coreBody);
+
+        const rotors = [];
+        const armOffsets = [{x:1.3, z:1.3}, {x:-1.3, z:1.3}, {x:1.3, z:-1.3}, {x:-1.3, z:-1.3}];
+        armOffsets.forEach(offset => {
+            const quadArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8), carbonFrameMat);
+            quadArm.rotation.x = Math.PI / 2; quadArm.rotation.z = Math.atan2(offset.z, offset.x);
+            quadArm.position.set(offset.x/2, -1.0, offset.z/2); quadArm.castShadow = true;
+            uavFrame.add(quadArm);
+
+            const motorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.25), structureMat);
+            motorHub.position.set(offset.x, -0.85, offset.z); motorHub.castShadow = true;
+            uavFrame.add(motorHub);
+
+            const rotorDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.01, 16), rotorMat);
+            rotorDisc.position.set(offset.x, -0.72, offset.z);
+            uavFrame.add(rotorDisc); rotors.push(rotorDisc);
+        });
+
+        uavSystem.add(uavFrame);
+        scene.add(uavSystem);
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        let clockTime = 0;
+
+        function processCalculations() {
+            const Ip = parseFloat(pIp.value);
+            const freq = parseFloat(pFreq.value);
+            const g_mm = parseFloat(pG.value);
+            const g_m = g_mm / 1000;
+            const Ns = parseFloat(pNs.value);
+            const Ac_mm2 = parseFloat(pAc.value);
+            const Ac_m2 = Ac_mm2 / 1e6;
+
+            const matData = pMat.value.split('|');
+            const mu_r = parseFloat(matData[0]);
+            const B_sat = parseFloat(matData[1]);
+
+            document.getElementById('lbl-ip').innerText = Ip + " A";
+            document.getElementById('lbl-g').innerText = g_mm.toFixed(1) + " mm";
+            document.getElementById('lbl-ns').innerText = Ns + " Tur";
+            document.getElementById('lbl-ac').innerText = Ac_mm2 + " mm²";
+
+            const badge = document.getElementById('gripper-badge');
+            if(g_mm === 0) {
+                badge.className = 'badge badge-clamped';
+                badge.innerText = "TAM BAĞLANTI (g=0)";
+            } else {
+                badge.className = 'badge badge-open';
+                badge.innerText = "KAPAN AÇIK: DÜŞÜK VERİM";
+            }
+
+            const omega = 2 * Math.PI * freq;
+            const I_referred = Ip / Ns; 
+            
+            // Saçaklanma (Fringing) Etkisi
+            const a_m = Math.sqrt(Ac_m2); 
+            const Ag_m2 = Math.pow(a_m + g_m, 2); 
+            
+            const R_core = l_c / (mu_r * mu_0 * Ac_m2);
+            const R_gap = (2 * g_m) / (mu_0 * Ag_m2); 
+            const R_total = R_core + R_gap;
+            
+            const L_m = (Ns * Ns) / R_total;
+            const X_m = omega * L_m;
+            
+            // Akım Bölücü (Akım transformatörü eşdeğer devresi)
+            const I_s = I_referred * (X_m / Math.sqrt(R_load * R_load + X_m * X_m));
+            const V_s = I_s * R_load;
+            
+            const B_core = V_s / (omega * Ns * Ac_m2); 
+            
+            const P = I_s * I_s * R_load;
+            const B_stray = (mu_0 * Ip) / (2 * Math.PI * stray_r);
+
+            document.getElementById('m-b').innerHTML = (B_stray * 1000).toFixed(2) + ' <span style="font-size:0.75rem">mT</span>';
+            document.getElementById('m-voc').innerHTML = V_s.toFixed(2) + ' <span style="font-size:0.75rem">V</span>';
+            document.getElementById('m-p').innerHTML = P.toFixed(1) + ' <span style="font-size:0.75rem">W</span>';
+            
+            const cardP = document.getElementById('card-p');
+            if (P > 120) cardP.className = "telemetry-card green";
+            else if (P > 30) cardP.className = "telemetry-card orange";
+            else cardP.className = "telemetry-card red";
+
+            const cardSat = document.getElementById('card-sat');
+            const satLabel = document.getElementById('m-sat-val');
+            if (B_core > B_sat) {
+                cardSat.className = "telemetry-card red";
+                satLabel.innerText = "DOYGUNLUK";
+                satLabel.style.color = "var(--accent-red)";
+                document.getElementById('m-sat-sub').innerText = `B_core: ${B_core.toFixed(2)}T > ${B_sat}T`;
+            } else {
+                cardSat.className = "telemetry-card green";
+                satLabel.innerText = "STABİL";
+                satLabel.style.color = "var(--accent-green)";
+                document.getElementById('m-sat-sub').innerText = `B_core: ${B_core.toFixed(2)}T / ${B_sat}T`;
+            }
+
+            const gAxes = [];
+            const pAxes = [];
+            let matchIdx = 0;
+            let currentDiff = 9999;
+
+            for(let stepG = 0; stepG <= 20; stepG += 0.5) {
+                const tmp_gm = stepG / 1000;
+                
+                const tmp_Ag_m2 = Math.pow(a_m + tmp_gm, 2);
+                const tmp_Rgap = (2 * tmp_gm) / (mu_0 * tmp_Ag_m2);
+                const tmp_Rtotal = R_core + tmp_Rgap;
+                const tmp_Lm = (Ns * Ns) / tmp_Rtotal;
+                const tmp_Xm = omega * tmp_Lm;
+                
+                const tmp_Is = I_referred * (tmp_Xm / Math.sqrt(R_load * R_load + tmp_Xm * tmp_Xm));
+                const tmp_P = tmp_Is * tmp_Is * R_load;
+                
+                gAxes.push(stepG.toFixed(1));
+                pAxes.push(tmp_P);
+
+                if(Math.abs(stepG - g_mm) < currentDiff) {
+                    currentDiff = Math.abs(stepG - g_mm);
+                    matchIdx = gAxes.length - 1;
+                }
+            }
+
+            const activePointArray = new Array(gAxes.length).fill(null);
+            activePointArray[matchIdx] = pAxes[matchIdx];
+
+            powerChart.data.labels = gAxes;
+            powerChart.data.datasets[0].data = pAxes;
+            powerChart.data.datasets[1].data = activePointArray;
+            powerChart.update();
+
+            upperCore.position.y = (g_mm * 0.04);
+            rotors.forEach(r => r.rotation.y -= 0.4);
+
+            clockTime += (Ip / 60000);
+            fluxLines.forEach((line, idx) => {
+                let currentScale = ((clockTime + (idx * 0.25)) % 1) * 4.5 + 0.1;
+                line.scale.set(currentScale, 1, currentScale);
+                line.material.opacity = (1 - (currentScale / 4.6)) * (Ip / 2000) * 0.5;
+            });
+        }
+
+        [pIp, pFreq, pG, pNs, pAc, pMat].forEach(targetInput => {
+            targetInput.addEventListener('input', processCalculations);
+            if(targetInput.tagName === 'SELECT') targetInput.addEventListener('change', processCalculations);
+        });
+
+        function loop() {
+            requestAnimationFrame(loop);
+            processCalculations();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        loop();
+
+        function exportLabHTML() {
+            const docSource = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+            const fileBlob = new Blob([docSource], { type: "text/html" });
+            const downloader = document.createElement("a");
+            downloader.href = URL.createObjectURL(fileBlob);
+            downloader.download = "Aydinlik_3_Fazli_IHA_Laboratuvar.html";
+            document.body.appendChild(downloader);
+            downloader.click();
+            document.body.removeChild(downloader);
+        }
+    </script>
+</body>
+</html>
